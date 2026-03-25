@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Cloud Image Notepad</title>
+  <style>
+    body { font-family: Arial; text-align: center; }
+    img { max-width: 400px; margin-top: 20px; }
+    button { margin: 5px; padding: 10px; }
+    input { margin: 5px; padding: 8px; }
+  </style>
+</head>
+<body>
+
+<h2>Cloud Image Notepad (GitHub)</h2>
+
+<input type="password" id="tokenInput" placeholder="Enter GitHub Token"><br>
+<input type="file" id="fileInput"><br>
+<input type="text" id="fileName" placeholder="Enter file name (e.g. image.png)"><br>
+
+<button onclick="uploadImage()">Add Image</button>
+<button onclick="deleteImage()">Delete Image</button>
+<button onclick="prevImage()">Previous</button>
+<button onclick="nextImage()">Next</button>
+
+<p id="status"></p>
+<img id="viewer" src="" alt="No image loaded">
+
+<script>
+const repo = "neoodrey/cloud-notepad";
+const folder = "images";
+
+let images = [];
+let currentIndex = 0;
+
+function getToken() {
+  return document.getElementById("tokenInput").value;
+}
+
+async function fetchImages() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repo}/contents/${folder}`, {
+      headers: { Authorization: `token ${getToken()}` }
+    });
+
+    if (!res.ok) throw new Error();
+
+    const data = await res.json();
+    images = data.filter(f => f.type === 'file');
+
+    if (images.length > 0) showImage(0);
+    else setStatus("No images found");
+
+  } catch {
+    setStatus("Error loading images");
+  }
+}
+
+function showImage(index) {
+  if (images.length === 0) return;
+  currentIndex = index;
+  document.getElementById("viewer").src = images[index].download_url;
+}
+
+function nextImage() {
+  if (currentIndex < images.length - 1) showImage(currentIndex + 1);
+}
+
+function prevImage() {
+  if (currentIndex > 0) showImage(currentIndex - 1);
+}
+
+async function uploadImage() {
+  const file = document.getElementById("fileInput").files[0];
+  const name = document.getElementById("fileName").value;
+
+  if (!file || !name) return setStatus("Missing file or name");
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const base64 = reader.result.split(',')[1];
+
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents/${folder}/${name}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `token ${getToken()}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          message: "Add image",
+          content: base64
+        })
+      });
+
+      if (!res.ok) throw new Error();
+
+      setStatus("Upload successful");
+      fetchImages();
+
+    } catch {
+      setStatus("Upload failed");
+    }
+  };
+
+  reader.readAsDataURL(file);
+}
+
+async function deleteImage() {
+  if (!images[currentIndex]) return;
+
+  const file = images[currentIndex];
+
+  try {
+    const res = await fetch(file.url, {
+      method: "DELETE",
+      headers: {
+        Authorization: `token ${getToken()}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: "Delete image",
+        sha: file.sha
+      })
+    });
+
+    if (!res.ok) throw new Error();
+
+    setStatus("Deleted successfully");
+    fetchImages();
+
+  } catch {
+    setStatus("Delete failed");
+  }
+}
+
+function setStatus(msg) {
+  document.getElementById("status").innerText = msg;
+}
+
+</script>
+
+</body>
+</html>
